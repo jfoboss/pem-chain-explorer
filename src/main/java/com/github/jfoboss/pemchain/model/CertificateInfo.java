@@ -130,7 +130,7 @@ public final class CertificateInfo {
                 if (entry.size() < 2) {
                     continue;
                 }
-                int type = (Integer) entry.get(1);
+                int type = (Integer) entry.get(0);
                 String value = String.valueOf(entry.get(1));
                 result.add(switch (type) {
                     case 0 -> "Other name: " + value;
