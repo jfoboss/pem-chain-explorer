@@ -82,10 +82,12 @@ jobs:
             esac
           fi
 
-          remote_tag="$(git ls-remote --tags origin "refs/tags/v$next")"
-          if [[ -n "$remote_tag" ]]; then
-            echo "Tag v$next already exists; choose another version bump" >&2
-            exit 1
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            remote_tag="$(git ls-remote --tags origin "refs/tags/v$next")"
+            if [[ -n "$remote_tag" ]]; then
+              echo "Tag v$next already exists; choose another version bump" >&2
+              exit 1
+            fi
           fi
 
           if [[ "$next" != "$current" ]]; then
