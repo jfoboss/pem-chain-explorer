@@ -7,23 +7,37 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
-      publish_release:
-        description: Publish the version from .release-version to GitHub Releases
-        required: false
-        default: false
-        type: boolean
+      bump:
+        description: Version to publish (current publishes .release-version unchanged)
+        required: true
+        default: patch
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+          - current
 
 permissions:
   contents: read
 
+concurrency:
+  group: pem-chain-explorer-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     outputs:
       version: ${{ steps.version.outputs.version }}
+      release_sha: ${{ steps.finalize.outputs.release_sha }}
     steps:
       - name: Check out sources
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Java 21
         uses: actions/setup-java@v4
@@ -36,24 +50,73 @@ jobs:
         with:
           gradle-version: '9.9.2'
 
-      - name: Check release version
+      - name: Read current version
         id: version
         shell: bash
+        env:
+          BUMP: ${{ inputs.bump }}
         run: |
           set -euo pipefail
-          version="$(tr -d '[:space:]' < .release-version)"
-          gradle_version="$(sed -n 's/^version = "\([^"]*\)"$/\1/p' build.gradle.kts)"
-          if [[ -z "$version" || "$version" != "$gradle_version" ]]; then
-            echo ".release-version ($version) and build.gradle.kts ($gradle_version) must match" >&2
+          current="$(tr -d '[:space:]' < .release-version)"
+          gradle_current="$(sed -n 's/^version = "\([^"]*\)"$/\1/p' build.gradle.kts)"
+          if [[ ! "$current" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "Invalid semantic version in .release-version: $current" >&2
             exit 1
           fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$current" != "$gradle_current" ]]; then
+            echo ".release-version ($current) and build.gradle.kts ($gradle_current) must match" >&2
+            exit 1
+          fi
+
+          major="${BASH_REMATCH[1]}"
+          minor="${BASH_REMATCH[2]}"
+          patch="${BASH_REMATCH[3]}"
+          next="$current"
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            case "$BUMP" in
+              patch) next="$major.$minor.$((patch + 1))" ;;
+              minor) next="$major.$((minor + 1)).0" ;;
+              major) next="$((major + 1)).0.0" ;;
+              current) next="$current" ;;
+              *) echo "Unknown version bump: $BUMP" >&2; exit 1 ;;
+            esac
+          fi
+
+          remote_tag="$(git ls-remote --tags origin "refs/tags/v$next")"
+          if [[ -n "$remote_tag" ]]; then
+            echo "Tag v$next already exists; choose another version bump" >&2
+            exit 1
+          fi
+
+          if [[ "$next" != "$current" ]]; then
+            printf '%s\n' "$next" > .release-version
+            RELEASE_VERSION="$next" python3 - <<'PY'
+          from pathlib import Path
+          import os
+          import re
+
+          path = Path("build.gradle.kts")
+          text = path.read_text(encoding="utf-8")
+          replacement = f'version = "{os.environ["RELEASE_VERSION"]}"'
+          text, count = re.subn(r'(?m)^version = "[^"]+"$', replacement, text)
+          if count != 1:
+              raise SystemExit(f"Expected one Gradle version declaration, found {count}")
+          path.write_text(text, encoding="utf-8")
+          PY
+          fi
+          echo "version=$next" >> "$GITHUB_OUTPUT"
+          echo "Prepared version $next"
 
       - name: Install virtual display
         run: sudo apt-get update && sudo apt-get install --yes xvfb xauth
 
       - name: Test and package
-        run: xvfb-run -a gradle test buildPlugin verifyPluginProjectConfiguration --no-daemon
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xvfb-run -a gradle test buildPlugin verifyPluginProjectConfiguration \
+            --no-daemon --stacktrace 2>&1 | tee build/test-and-package.log
 
       - name: Create checksums
         shell: bash
@@ -71,13 +134,38 @@ jobs:
             build/distributions/SHA256SUMS.txt
           retention-days: 14
 
+      - name: Commit release version
+        id: finalize
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- .release-version build.gradle.kts; then
+            echo "release_sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .release-version build.gradle.kts
+          git commit -m "chore(release): v${{ steps.version.outputs.version }} [skip ci]"
+          git push origin HEAD:main
+          echo "release_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-diagnostics-${{ github.run_id }}
+          path: |
+            build/test-and-package.log
+            build/reports/**
+            build/test-results/**
+          if-no-files-found: ignore
+          retention-days: 14
+
   release:
     needs: build
-    if: >-
-      (github.event_name == 'push' &&
-        (contains(github.event.head_commit.modified, '.release-version') ||
-         contains(github.event.head_commit.added, '.github/workflows/build.yml'))) ||
-      (github.event_name == 'workflow_dispatch' && inputs.publish_release)
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -97,7 +185,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ needs.build.outputs.version }}
-          target_commitish: ${{ github.sha }}
+          target_commitish: ${{ needs.build.outputs.release_sha }}
           name: PEM Chain Explorer v${{ needs.build.outputs.version }}
           generate_release_notes: true
           body: |
@@ -140,5 +228,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add updatePlugins.xml
-          git commit -m "Update plugin repository for v$RELEASE_VERSION"
+          git commit -m "Update plugin repository for v$RELEASE_VERSION [skip ci]"
           git push origin HEAD:main
