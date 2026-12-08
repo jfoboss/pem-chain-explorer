@@ -33,6 +33,8 @@ public final class ChainAnalysis {
         List<Integer> roots = new ArrayList<>();
         for (AnalyzedCertificate certificate : result) {
             certificate.clearChildren();
+        }
+        for (AnalyzedCertificate certificate : result) {
             if (certificate.getParentIndex() < 0) {
                 roots.add(certificate.getIndex());
             } else {

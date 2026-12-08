@@ -56,6 +56,8 @@ public final class PemDocumentParserTest {
         AnalyzedCertificate analyzedRoot = analysis.getCertificates().get(2);
         assertEquals(1, analyzedLeaf.getParentIndex());
         assertEquals(2, analyzedIntermediate.getParentIndex());
+        assertEquals(List.of(1), analyzedRoot.getChildren());
+        assertEquals(List.of(0), analyzedIntermediate.getChildren());
         assertTrue(analyzedRoot.isSelfSigned());
         assertEquals(AnalyzedCertificate.SignatureStatus.VALID, analyzedLeaf.getSignatureStatus());
         assertTrue(analysis.isChainComplete(analyzedLeaf));
@@ -65,6 +67,43 @@ public final class PemDocumentParserTest {
                 .anyMatch(row -> row.field().equals("SPKI SHA-256") && row.value().length() == 64));
         assertTrue(CertificateInfo.extensions(leaf).stream()
                 .anyMatch(extension -> extension.getOid().equals(Extension.subjectAlternativeName.getId())));
+    }
+
+    @Test
+    public void buildsCrossSignedBundleWithoutHidingVerifiedLinks() throws Exception {
+        KeyPair absentRootKeys = rsaKeys();
+        KeyPair bridgeKeys = rsaKeys();
+        KeyPair crossRootKeys = rsaKeys();
+        KeyPair issuingKeys = rsaKeys();
+        KeyPair leafKeys = rsaKeys();
+
+        X509Certificate bridge = certificate("CN=Legacy Bridge", "CN=Absent External Root",
+                bridgeKeys.getPublic(), absentRootKeys.getPrivate(), true, 5001,
+                NOW.minusSeconds(1000), NOW.plusSeconds(100000));
+        X509Certificate crossRoot = certificate("CN=Cross Root", "CN=Legacy Bridge",
+                crossRootKeys.getPublic(), bridgeKeys.getPrivate(), true, 5002,
+                NOW.minusSeconds(1000), NOW.plusSeconds(100000));
+        X509Certificate issuing = certificate("CN=Issuing CA", "CN=Cross Root",
+                issuingKeys.getPublic(), crossRootKeys.getPrivate(), true, 5003,
+                NOW.minusSeconds(1000), NOW.plusSeconds(100000));
+        X509Certificate leaf = certificate("CN=service.example.test", "CN=Issuing CA",
+                leafKeys.getPublic(), issuingKeys.getPrivate(), false, 5004,
+                NOW.minusSeconds(1000), NOW.plusSeconds(100000));
+
+        PemDocument document = new PemDocumentParser().parse(pem(leaf, issuing, crossRoot, bridge));
+        ChainAnalysis analysis = ChainAnalysis.analyze(document);
+
+        assertEquals(List.of(3), analysis.getRoots());
+        assertEquals(List.of(0), analysis.getCertificates().get(1).getChildren());
+        assertEquals(List.of(1), analysis.getCertificates().get(2).getChildren());
+        assertEquals(List.of(2), analysis.getCertificates().get(3).getChildren());
+        assertEquals(4, analysis.getChain(analysis.getCertificates().get(0)).size());
+        assertEquals(AnalyzedCertificate.SignatureStatus.VALID,
+                analysis.getCertificates().get(0).getSignatureStatus());
+        assertTrue(analysis.getCertificates().get(3).isMissingIssuer());
+        assertFalse(analysis.isChainComplete(analysis.getCertificates().get(0)));
+        assertEquals("service.example.test → Issuing CA → Cross Root → Legacy Bridge → issuer not found",
+                CertificateInfo.chainText(analysis.getCertificates().get(0), analysis));
     }
 
     @Test
