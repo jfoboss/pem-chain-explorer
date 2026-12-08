@@ -1,0 +1,144 @@
+name: Build, test and release
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: Publish the version from .release-version to GitHub Releases
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Check out sources
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.9.2'
+
+      - name: Check release version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(tr -d '[:space:]' < .release-version)"
+          gradle_version="$(sed -n 's/^version = "\([^"]*\)"$/\1/p' build.gradle.kts)"
+          if [[ -z "$version" || "$version" != "$gradle_version" ]]; then
+            echo ".release-version ($version) and build.gradle.kts ($gradle_version) must match" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Install virtual display
+        run: sudo apt-get update && sudo apt-get install --yes xvfb xauth
+
+      - name: Test and package
+        run: xvfb-run -a gradle test buildPlugin verifyPluginProjectConfiguration --no-daemon
+
+      - name: Create checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd build/distributions
+          sha256sum *.zip > SHA256SUMS.txt
+
+      - name: Upload plugin package
+        uses: actions/upload-artifact@v4
+        with:
+          name: pem-chain-explorer-${{ steps.version.outputs.version }}
+          path: |
+            build/distributions/*.zip
+            build/distributions/SHA256SUMS.txt
+          retention-days: 14
+
+  release:
+    needs: build
+    if: >-
+      (github.event_name == 'push' &&
+        (contains(github.event.head_commit.modified, '.release-version') ||
+         contains(github.event.head_commit.added, '.github/workflows/build.yml'))) ||
+      (github.event_name == 'workflow_dispatch' && inputs.publish_release)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out sources
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Download plugin package
+        uses: actions/download-artifact@v4
+        with:
+          name: pem-chain-explorer-${{ needs.build.outputs.version }}
+          path: build/distributions
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.build.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: PEM Chain Explorer v${{ needs.build.outputs.version }}
+          generate_release_notes: true
+          body: |
+            ## Установка
+
+            Settings → Plugins → ⚙ → Install Plugin from Disk → выберите ZIP, не распаковывая его.
+
+            Совместимость: IntelliJ IDEA 2026.1+.
+          files: |
+            build/distributions/*.zip
+            build/distributions/SHA256SUMS.txt
+
+      - name: Update plugin repository feed
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+
+          version = os.environ["RELEASE_VERSION"]
+          Path("updatePlugins.xml").write_text(f'''<?xml version="1.0" encoding="UTF-8"?>
+          <plugins>
+              <plugin
+                      id="com.github.jfoboss.pemchainexplorer"
+                      url="https://github.com/jfoboss/pem-chain-explorer/releases/download/v{version}/pem-chain-explorer-{version}.zip"
+                      version="{version}">
+                  <name>PEM Chain Explorer</name>
+                  <idea-version since-build="261"/>
+              </plugin>
+          </plugins>
+          ''', encoding="utf-8")
+          PY
+          if git diff --quiet -- updatePlugins.xml; then
+            echo "Plugin repository feed is already current"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add updatePlugins.xml
+          git commit -m "Update plugin repository for v$RELEASE_VERSION"
+          git push origin HEAD:main
