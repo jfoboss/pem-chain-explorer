@@ -1,7 +1,7 @@
 <idea-plugin>
     <id>com.github.jfoboss.pemchainexplorer</id>
     <name>PEM Chain Explorer</name>
-    <version>0.1.0</version>
+    <version>0.1.1</version>
     <vendor>jfoboss</vendor>
     <idea-version since-build="261"/>
 
@@ -15,6 +15,23 @@
     <depends>com.intellij.modules.platform</depends>
 
     <extensions defaultExtensionNs="com.intellij">
+        <fileType name="PEM"
+                  implementationClass="com.github.jfoboss.pemchain.ui.PemFileType"
+                  fieldName="INSTANCE"
+                  extensions="pem;crt;cer;cert;key"/>
         <fileEditorProvider implementation="com.github.jfoboss.pemchain.ui.PemFileEditorProvider"/>
+        <editorNotificationProvider implementation="com.github.jfoboss.pemchain.ui.PemEditorNotificationProvider"/>
     </extensions>
+
+    <actions>
+        <action id="PemChainExplorer.Open"
+                class="com.github.jfoboss.pemchain.ui.OpenPemExplorerAction"
+                text="Open in PEM Chain Explorer"
+                description="Inspect PEM certificates, private keys, and certificate chains">
+            <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
+            <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+            <add-to-group group-id="EditorTabPopupMenu" anchor="last"/>
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+        </action>
+    </actions>
 </idea-plugin>
