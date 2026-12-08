@@ -104,7 +104,7 @@ public final class ChainAnalysis {
 
     private static Verification verify(X509Certificate child, X509Certificate issuer) {
         try {
-            child.verify(issuer.getPublicKey());
+            child.verify(issuer.getPublicKey(), CryptoProviders.bouncyCastle());
             return Verification.VALID;
         } catch (InvalidKeyException | SignatureException exception) {
             return Verification.INVALID;
