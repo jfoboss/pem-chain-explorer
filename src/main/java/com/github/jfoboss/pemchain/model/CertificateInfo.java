@@ -130,7 +130,7 @@ public final class CertificateInfo {
                 if (entry.size() < 2) {
                     continue;
                 }
-                int type = (Integer) entry.get(0);
+                int type = (Integer) entry.get(1);
                 String value = String.valueOf(entry.get(1));
                 result.add(switch (type) {
                     case 0 -> "Other name: " + value;
@@ -190,10 +190,11 @@ public final class CertificateInfo {
 
     public static String chainText(AnalyzedCertificate entry, ChainAnalysis analysis) {
         StringJoiner joiner = new StringJoiner(" → ");
-        for (AnalyzedCertificate chainEntry : analysis.getChain(entry)) {
+        List<AnalyzedCertificate> chain = analysis.getChain(entry);
+        for (AnalyzedCertificate chainEntry : chain) {
             joiner.add(displayName(chainEntry.getCertificate()));
         }
-        if (entry.isMissingIssuer()) {
+        if (!chain.isEmpty() && chain.get(chain.size() - 1).isMissingIssuer()) {
             joiner.add("issuer not found");
         }
         return joiner.toString();
