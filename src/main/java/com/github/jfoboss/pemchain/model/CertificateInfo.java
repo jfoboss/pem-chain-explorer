@@ -4,6 +4,7 @@ import org.bouncycastle.asn1.util.ASN1Dump;
 import org.bouncycastle.asn1.ASN1ObjectIdentifier;
 import org.bouncycastle.asn1.ASN1OctetString;
 import org.bouncycastle.asn1.ASN1Primitive;
+import org.bouncycastle.asn1.ASN1String;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.asn1.x500.style.BCStyle;
 import org.bouncycastle.asn1.x500.style.IETFUtils;
@@ -116,7 +117,7 @@ public final class CertificateInfo {
 
     public static String publicKeyDescription(PublicKey publicKey) {
         int size = PemDocumentParser.keySize(publicKey);
-        return publicKey.getAlgorithm() + (size > 0 ? " " + size : "");
+        return PemDocumentParser.publicKeyAlgorithm(publicKey) + (size > 0 ? " " + size : "");
     }
 
     public static List<String> subjectAlternativeNames(X509Certificate certificate) {
@@ -166,7 +167,8 @@ public final class CertificateInfo {
                     separator > 0 ? san.substring(separator + 2) : san));
         }
         rows.add(new Row("Public key", publicKeyDescription(certificate.getPublicKey())));
-        rows.add(new Row("Signature algorithm", certificate.getSigAlgName() + " (" + certificate.getSigAlgOID() + ")"));
+        rows.add(new Row("Signature algorithm", signatureAlgorithmName(certificate)
+                + " (" + certificate.getSigAlgOID() + ")"));
         rows.add(new Row("Version", String.valueOf(certificate.getVersion())));
         rows.add(new Row("SHA-1 fingerprint", fingerprint(certificate, "SHA-1")));
         rows.add(new Row("SHA-256 fingerprint", fingerprint(certificate, "SHA-256")));
@@ -238,7 +240,20 @@ public final class CertificateInfo {
         }
     }
 
+    private static String signatureAlgorithmName(X509Certificate certificate) {
+        return switch (certificate.getSigAlgOID()) {
+            case "1.2.643.2.2.3" -> "GOST R 34.11-94 with GOST R 34.10-2001";
+            case "1.2.643.2.2.4" -> "GOST R 34.11-94 with GOST R 34.10-94";
+            case "1.2.643.7.1.1.3.2" -> "GOST R 34.11-2012-256 with GOST R 34.10-2012-256";
+            case "1.2.643.7.1.1.3.3" -> "GOST R 34.11-2012-512 with GOST R 34.10-2012-512";
+            default -> certificate.getSigAlgName();
+        };
+    }
+
     private static String decodeExtension(String oid, ASN1Primitive value, byte[] encodedValue) {
+        if (oid.equals("1.2.643.100.111") || oid.equals("1.2.643.100.112")) {
+            return ((ASN1String) value).getString();
+        }
         if (Extension.subjectAlternativeName.getId().equals(oid)
                 || Extension.issuerAlternativeName.getId().equals(oid)) {
             return GeneralNames.getInstance(value).toString();
@@ -372,6 +387,8 @@ public final class CertificateInfo {
         names.put(Extension.inhibitAnyPolicy.getId(), "Inhibit anyPolicy");
         names.put(Extension.authorityInfoAccess.getId(), "Authority information access");
         names.put(Extension.subjectInfoAccess.getId(), "Subject information access");
+        names.put("1.2.643.100.111", "Subject signature tool");
+        names.put("1.2.643.100.112", "Issuer signature tool");
         return Collections.unmodifiableMap(names);
     }
 
