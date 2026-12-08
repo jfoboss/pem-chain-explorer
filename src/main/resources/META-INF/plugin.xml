@@ -1,0 +1,20 @@
+<idea-plugin>
+    <id>com.github.jfoboss.pemchainexplorer</id>
+    <name>PEM Chain Explorer</name>
+    <version>0.1.0</version>
+    <vendor>jfoboss</vendor>
+    <idea-version since-build="261"/>
+
+    <description><![CDATA[
+        Inspect PEM certificates and private keys without leaving IntelliJ IDEA.
+        Builds certificate chains from bundles, verifies issuer signatures, checks validity periods,
+        and shows X.509 fields, extensions, fingerprints and ASN.1 structure.
+        Chain completeness is evaluated within the opened bundle; operating-system trust is not assumed.
+    ]]></description>
+
+    <depends>com.intellij.modules.platform</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <fileEditorProvider implementation="com.github.jfoboss.pemchain.ui.PemFileEditorProvider"/>
+    </extensions>
+</idea-plugin>
