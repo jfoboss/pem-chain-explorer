@@ -220,7 +220,7 @@ public final class TrustValidationTest {
             Instant notAfter,
             String signatureAlgorithm
     ) throws Exception {
-        PublicKey publicKey = subjectKeys.getPublicKey();
+        PublicKey publicKey = subjectKeys.getPublic();
         JcaX509v3CertificateBuilder builder = new JcaX509v3CertificateBuilder(
                 new X500Name(issuer), BigInteger.valueOf(serial), Date.from(notBefore), Date.from(notAfter),
                 new X500Name(subject), publicKey);
