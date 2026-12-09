@@ -7,6 +7,7 @@ import com.github.jfoboss.pemchain.model.ExtensionInfo;
 import com.github.jfoboss.pemchain.model.KeyEntry;
 import com.github.jfoboss.pemchain.model.PemDocument;
 import com.github.jfoboss.pemchain.model.PemDocumentParser;
+import com.github.jfoboss.pemchain.model.TrustValidationReport;
 import com.intellij.icons.AllIcons;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.fileEditor.FileEditor;
@@ -68,6 +69,7 @@ final class PemFileEditor extends UserDataHolderBase implements FileEditor {
 
     private PemDocument document = new PemDocument(List.of(), List.of(), List.of());
     private ChainAnalysis analysis = ChainAnalysis.analyze(document);
+    private TrustValidationReport trustReport;
     private Instant now = Instant.now();
     private boolean disposed;
 
@@ -99,10 +101,17 @@ final class PemFileEditor extends UserDataHolderBase implements FileEditor {
         JButton reloadButton = new JButton("Reload", AllIcons.Actions.Refresh);
         reloadButton.setToolTipText("Parse the file again and rebuild certificate chains");
         reloadButton.addActionListener(event -> reload());
+        JButton trustButton = new JButton("Check trust");
+        trustButton.setToolTipText("Validate certificates against the IDE runtime, operating system or an external cacerts");
+        trustButton.addActionListener(event ->
+                new TrustValidationDialog(project, document, this::setTrustReport).show());
 
+        JPanel headerActions = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 8, 0));
+        headerActions.add(trustButton);
+        headerActions.add(reloadButton);
         JPanel header = new JPanel(new BorderLayout(8, 0));
         header.add(summaryLabel, BorderLayout.CENTER);
-        header.add(reloadButton, BorderLayout.EAST);
+        header.add(headerActions, BorderLayout.EAST);
 
         searchField.getTextEditor().setToolTipText("Filter certificates by name, subject, issuer, serial number or SAN");
         searchField.setPreferredSize(new Dimension(420, searchField.getPreferredSize().height));
@@ -155,6 +164,7 @@ final class PemFileEditor extends UserDataHolderBase implements FileEditor {
 
     private void reload() {
         now = Instant.now();
+        trustReport = null;
         try {
             String text = new String(VfsUtilCore.loadBytes(file), StandardCharsets.UTF_8);
             document = new PemDocumentParser().parse(text);
@@ -169,7 +179,7 @@ final class PemFileEditor extends UserDataHolderBase implements FileEditor {
             analysis = ChainAnalysis.analyze(document);
             summaryLabel.setText("PEM · parsing failed");
         }
-        tree.setCellRenderer(new PemTreeCellRenderer(analysis, now));
+        tree.setCellRenderer(new PemTreeCellRenderer(analysis, now, trustReport));
         rebuildTree();
     }
 
@@ -217,6 +227,13 @@ final class PemFileEditor extends UserDataHolderBase implements FileEditor {
             }
         }
         return matches || node.getChildCount() > 0 ? node : null;
+    }
+
+    private void setTrustReport(TrustValidationReport report) {
+        trustReport = report;
+        tree.setCellRenderer(new PemTreeCellRenderer(analysis, now, trustReport));
+        tree.repaint();
+        showSelection();
     }
 
     private static String searchableCertificateText(AnalyzedCertificate entry) {
@@ -275,7 +292,8 @@ final class PemFileEditor extends UserDataHolderBase implements FileEditor {
 
     private void showCertificate(int index) {
         AnalyzedCertificate entry = analysis.getCertificates().get(index);
-        setTableRows(detailsTable, List.of("Field", "Value"), CertificateInfo.details(entry, analysis, now).stream()
+        setTableRows(detailsTable, List.of("Field", "Value"),
+                CertificateInfo.details(entry, analysis, now, trustReport).stream()
                 .map(row -> new String[]{row.field(), row.value()})
                 .toList());
 

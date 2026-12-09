@@ -3,6 +3,8 @@ package com.github.jfoboss.pemchain.ui;
 import com.github.jfoboss.pemchain.model.AnalyzedCertificate;
 import com.github.jfoboss.pemchain.model.CertificateInfo;
 import com.github.jfoboss.pemchain.model.ChainAnalysis;
+import com.github.jfoboss.pemchain.model.TrustValidationReport;
+import com.github.jfoboss.pemchain.model.TrustValidationResult;
 import com.intellij.icons.AllIcons;
 import com.intellij.ui.ColoredTreeCellRenderer;
 import com.intellij.ui.JBColor;
@@ -21,10 +23,12 @@ final class PemTreeCellRenderer extends ColoredTreeCellRenderer {
 
     private final ChainAnalysis analysis;
     private final Instant now;
+    private final TrustValidationReport trustReport;
 
-    PemTreeCellRenderer(ChainAnalysis analysis, Instant now) {
+    PemTreeCellRenderer(ChainAnalysis analysis, Instant now, TrustValidationReport trustReport) {
         this.analysis = analysis;
         this.now = now;
+        this.trustReport = trustReport;
     }
 
     @Override
@@ -78,6 +82,15 @@ final class PemTreeCellRenderer extends ColoredTreeCellRenderer {
             case VALID -> append("  Signature valid", SimpleTextAttributes.GRAYED_ATTRIBUTES);
             case INVALID -> append("  Signature invalid", SimpleTextAttributes.ERROR_ATTRIBUTES);
             case NOT_VERIFIED -> append("  Signature not verified", WARNING);
+        }
+        TrustValidationResult trustResult = trustReport == null ? null : trustReport.forCertificate(index);
+        if (trustResult != null) {
+            SimpleTextAttributes trustAttributes = switch (trustResult.status()) {
+                case TRUSTED -> VALID;
+                case NOT_TRUSTED -> SimpleTextAttributes.ERROR_ATTRIBUTES;
+                case ERROR -> WARNING;
+            };
+            append("  " + trustResult.status().getDisplayName(), trustAttributes);
         }
     }
 }

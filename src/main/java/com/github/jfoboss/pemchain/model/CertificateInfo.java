@@ -153,6 +153,15 @@ public final class CertificateInfo {
     }
 
     public static List<Row> details(AnalyzedCertificate entry, ChainAnalysis analysis, Instant now) {
+        return details(entry, analysis, now, null);
+    }
+
+    public static List<Row> details(
+            AnalyzedCertificate entry,
+            ChainAnalysis analysis,
+            Instant now,
+            TrustValidationReport trustReport
+    ) {
         X509Certificate certificate = entry.getCertificate();
         List<Row> rows = new ArrayList<>();
         rows.add(new Row("Subject", certificate.getSubjectX500Principal().getName(X500Principal.RFC2253)));
@@ -183,7 +192,17 @@ public final class CertificateInfo {
         }));
         rows.add(new Row("Chain", chainText(entry, analysis)));
         rows.add(new Row("Bundle chain", analysis.isChainComplete(entry) ? "complete and internally valid" : "incomplete or invalid"));
-        rows.add(new Row("OS / IDE trust", "not evaluated"));
+        TrustValidationResult trustResult = trustReport == null ? null : trustReport.forCertificate(entry.getIndex());
+        if (trustResult == null) {
+            rows.add(new Row("External trust", "not evaluated"));
+        } else {
+            rows.add(new Row("External trust", trustResult.status().getDisplayName() + " · " + trustResult.summary()));
+            rows.add(new Row("Trust store", trustReport.storeDescription()));
+            if (!trustResult.path().isEmpty()) {
+                rows.add(new Row("Trusted path", trustResult.pathText()));
+            }
+            rows.add(new Row("Revocation / hostname", "not checked"));
+        }
         for (String issue : entry.getIssues()) {
             rows.add(new Row("Issue", issue));
         }
