@@ -152,6 +152,47 @@ public final class CertificateInfo {
         }
     }
 
+    /**
+     * Returns DNS identities in certificate order, without duplicates that differ only by case.
+     * Common Name is a legacy fallback only when the SAN extension is entirely absent.
+     */
+    public static List<DomainName> domainNames(X509Certificate certificate) {
+        List<DomainName> result = new ArrayList<>();
+        Set<String> seen = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        for (String san : subjectAlternativeNames(certificate)) {
+            if (!san.startsWith("DNS: ")) {
+                continue;
+            }
+            String name = san.substring("DNS: ".length()).trim();
+            if (name.isEmpty() || !seen.add(name)) {
+                continue;
+            }
+            boolean wildcard = name.startsWith("*.");
+            result.add(new DomainName(name, "SAN (dNSName)", wildcard
+                    ? "One subdomain level; not the base domain"
+                    : "Exact DNS name"));
+        }
+
+        boolean hasSanExtension = certificate.getExtensionValue(Extension.subjectAlternativeName.getId()) != null;
+        if (result.isEmpty() && !hasSanExtension) {
+            String commonName = commonName(certificate.getSubjectX500Principal()).trim();
+            if (looksLikeDnsName(commonName)) {
+                result.add(new DomainName(commonName, "Common Name (legacy)",
+                        "Fallback only; modern hostname verification uses SAN"));
+            }
+        }
+        return result;
+    }
+
+    private static boolean looksLikeDnsName(String value) {
+        String name = value.startsWith("*.") ? value.substring(2) : value;
+        return name.contains(".")
+                && !name.contains(" ")
+                && !name.contains("=")
+                && !name.contains(",")
+                && !name.chars().allMatch(character -> Character.isDigit(character) || character == '.');
+    }
+
     public static List<Row> details(AnalyzedCertificate entry, ChainAnalysis analysis, Instant now) {
         return details(entry, analysis, now, null);
     }
@@ -421,6 +462,9 @@ public final class CertificateInfo {
         names.put(KeyPurposeId.id_kp_timeStamping.getId(), "timeStamping");
         names.put(KeyPurposeId.id_kp_OCSPSigning.getId(), "OCSPSigning");
         return Collections.unmodifiableMap(names);
+    }
+
+    public record DomainName(String name, String source, String coverage) {
     }
 
     public record Row(String field, String value) {

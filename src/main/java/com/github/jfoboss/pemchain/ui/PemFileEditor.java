@@ -63,6 +63,7 @@ final class PemFileEditor extends UserDataHolderBase implements FileEditor {
     private final SearchTextField searchField = new SearchTextField();
     private final JTree tree = new JTree(new DefaultTreeModel(new DefaultMutableTreeNode("PEM")));
     private final JBTable detailsTable = new JBTable();
+    private final JBTable dnsNamesTable = new JBTable();
     private final JBTable extensionsTable = new JBTable();
     private final JTextArea asn1Area = new JTextArea();
     private final JTabbedPane tabs = new JTabbedPane();
@@ -144,6 +145,8 @@ final class PemFileEditor extends UserDataHolderBase implements FileEditor {
 
         detailsTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         detailsTable.setRowHeight(24);
+        dnsNamesTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        dnsNamesTable.setRowHeight(24);
         extensionsTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         extensionsTable.setRowHeight(24);
         asn1Area.setEditable(false);
@@ -151,6 +154,7 @@ final class PemFileEditor extends UserDataHolderBase implements FileEditor {
         asn1Area.setLineWrap(false);
 
         tabs.addTab("Details", new JBScrollPane(detailsTable));
+        tabs.addTab("DNS names", new JBScrollPane(dnsNamesTable));
         tabs.addTab("Extensions", new JBScrollPane(extensionsTable));
         tabs.addTab("ASN.1", new JBScrollPane(asn1Area));
 
@@ -297,6 +301,12 @@ final class PemFileEditor extends UserDataHolderBase implements FileEditor {
                 .map(row -> new String[]{row.field(), row.value()})
                 .toList());
 
+        List<CertificateInfo.DomainName> domainNames = CertificateInfo.domainNames(entry.getCertificate());
+        setTableRows(dnsNamesTable, List.of("Domain name", "Source", "Coverage"), domainNames.stream()
+                .map(name -> new String[]{name.name(), name.source(), name.coverage()})
+                .toList());
+        dnsNamesTable.getEmptyText().setText("No DNS names recorded in this certificate");
+
         List<ExtensionInfo> extensions = CertificateInfo.extensions(entry.getCertificate());
         setTableRows(extensionsTable, List.of("Extension", "Critical", "OID", "Value"), extensions.stream()
                 .map(extension -> new String[]{extension.getName(), extension.isCritical() ? "yes" : "no",
@@ -319,6 +329,8 @@ final class PemFileEditor extends UserDataHolderBase implements FileEditor {
         setTableRows(detailsTable, List.of("Field", "Value"), rows.stream()
                 .map(row -> new String[]{row.field(), row.value()})
                 .toList());
+        setTableRows(dnsNamesTable, List.of("Domain name", "Source", "Coverage"), List.of());
+        dnsNamesTable.getEmptyText().setText("Private keys do not have certificate DNS names");
         setTableRows(extensionsTable, List.of("Extension", "Critical", "OID", "Value"), List.of());
         extensionsTable.getEmptyText().setText("Private keys do not have X.509 extensions");
         asn1Area.setText("Private key ASN.1 and encoded key material are intentionally not displayed.");
@@ -327,6 +339,8 @@ final class PemFileEditor extends UserDataHolderBase implements FileEditor {
     private void showMessage(String message) {
         setTableRows(detailsTable, List.of("Field", "Value"),
                 List.<String[]>of(new String[]{"PEM Chain Explorer", message == null ? "Select a certificate" : message}));
+        setTableRows(dnsNamesTable, List.of("Domain name", "Source", "Coverage"), List.of());
+        dnsNamesTable.getEmptyText().setText("Select a certificate to view its DNS names");
         setTableRows(extensionsTable, List.of("Extension", "Critical", "OID", "Value"), List.of());
         asn1Area.setText("");
     }

@@ -15,6 +15,9 @@ import com.intellij.testFramework.LightVirtualFile;
 import com.intellij.testFramework.TestActionEvent;
 import com.intellij.testFramework.fixtures.BasePlatformTestCase;
 
+import javax.swing.JTabbedPane;
+import java.awt.Component;
+import java.awt.Container;
 import java.util.List;
 
 public final class PemFileIntegrationTest extends BasePlatformTestCase {
@@ -64,9 +67,31 @@ public final class PemFileIntegrationTest extends BasePlatformTestCase {
         FileEditor editor = provider.createEditor(getProject(), file);
         try {
             assertTrue(editor instanceof PemFileEditor);
+            JTabbedPane tabs = findTabs(editor.getComponent());
+            assertNotNull(tabs);
+            assertEquals(4, tabs.getTabCount());
+            assertEquals("Details", tabs.getTitleAt(0));
+            assertEquals("DNS names", tabs.getTitleAt(1));
+            assertEquals("Extensions", tabs.getTitleAt(2));
+            assertEquals("ASN.1", tabs.getTitleAt(3));
         } finally {
             provider.disposeEditor(editor);
         }
+    }
+
+    private static JTabbedPane findTabs(Component component) {
+        if (component instanceof JTabbedPane tabs) {
+            return tabs;
+        }
+        if (component instanceof Container container) {
+            for (Component child : container.getComponents()) {
+                JTabbedPane tabs = findTabs(child);
+                if (tabs != null) {
+                    return tabs;
+                }
+            }
+        }
+        return null;
     }
 
     public void testNonPemTextIsNotClaimedByEditorProvider() {
