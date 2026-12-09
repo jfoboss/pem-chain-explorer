@@ -2,8 +2,8 @@
 <plugins>
     <plugin
             id="com.github.jfoboss.pemchainexplorer"
-            url="https://github.com/jfoboss/pem-chain-explorer/releases/download/v0.1.3/pem-chain-explorer-0.1.3.zip"
-            version="0.1.3">
+            url="https://github.com/jfoboss/pem-chain-explorer/releases/download/v0.1.4/pem-chain-explorer-0.1.4.zip"
+            version="0.1.4">
         <name>PEM Chain Explorer</name>
         <idea-version since-build="261"/>
     </plugin>
