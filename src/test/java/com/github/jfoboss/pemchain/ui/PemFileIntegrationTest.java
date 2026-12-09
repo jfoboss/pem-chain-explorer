@@ -1,5 +1,7 @@
 package com.github.jfoboss.pemchain.ui;
 
+import com.github.jfoboss.pemchain.model.PemDocument;
+import com.github.jfoboss.pemchain.model.TrustStoreService;
 import com.intellij.openapi.actionSystem.AnActionEvent;
 import com.intellij.openapi.actionSystem.CommonDataKeys;
 import com.intellij.openapi.actionSystem.DataContext;
@@ -12,6 +14,8 @@ import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.testFramework.LightVirtualFile;
 import com.intellij.testFramework.TestActionEvent;
 import com.intellij.testFramework.fixtures.BasePlatformTestCase;
+
+import java.util.List;
 
 public final class PemFileIntegrationTest extends BasePlatformTestCase {
 
@@ -69,5 +73,17 @@ public final class PemFileIntegrationTest extends BasePlatformTestCase {
         VirtualFile file = new LightVirtualFile("notes.pem", PlainTextFileType.INSTANCE, "ordinary text");
         assertFalse(new PemFileEditorProvider().accept(getProject(), file));
         assertNull(new PemEditorNotificationProvider().collectNotificationData(getProject(), file));
+    }
+
+    public void testTrustValidationDialogUsesIdeRuntimeByDefault() {
+        PemDocument emptyDocument = new PemDocument(List.of(), List.of(), List.of());
+        TrustValidationDialog dialog = new TrustValidationDialog(getProject(), emptyDocument, report -> {
+        });
+        try {
+            assertEquals("Certificate Trust Validation", dialog.getTitle());
+            assertEquals(TrustStoreService.Kind.IDE_RUNTIME, dialog.selectedKind());
+        } finally {
+            dialog.close(com.intellij.openapi.ui.DialogWrapper.OK_EXIT_CODE);
+        }
     }
 }

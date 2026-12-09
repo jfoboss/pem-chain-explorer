@@ -9,7 +9,8 @@
         Inspect PEM certificates and private keys without leaving IntelliJ IDEA.
         Builds certificate chains from bundles, verifies issuer signatures (including GOST R 34.10-2001/2012),
         checks validity periods, and shows X.509 fields, extensions, fingerprints and ASN.1 structure.
-        Chain completeness is evaluated within the opened bundle; operating-system trust is not assumed.
+        Validates PKIX trust against the IDE Java runtime, operating-system trust or an external JKS/PKCS#12/PEM store.
+        Bundle chain completeness and external trust are reported separately; revocation and hostname are not checked.
     ]]></description>
 
     <depends>com.intellij.modules.platform</depends>
