@@ -128,7 +128,7 @@ final class TrustValidationDialog extends DialogWrapper {
     }
 
     private void chooseExternalFile() {
-        FileChooserDescriptor descriptor = FileChooserDescriptorFactory.createSingleFileDescriptor()
+        FileChooserDescriptor descriptor = FileChooserDescriptorFactory.singleFile()
                 .withTitle("Select cacerts or PEM Trust Store")
                 .withDescription("JKS, PKCS#12 and PEM certificate bundles are supported");
         FileChooser.chooseFile(descriptor, project, null, file -> externalPathField.setText(file.getPath()));

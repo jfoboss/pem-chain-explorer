@@ -285,7 +285,7 @@ final class PemFileEditor extends UserDataHolderBase implements FileEditor {
     }
 
     private void chooseDataFile() {
-        FileChooserDescriptor descriptor = FileChooserDescriptorFactory.createSingleFileDescriptor()
+        FileChooserDescriptor descriptor = FileChooserDescriptorFactory.singleFile()
                 .withTitle("Select the Signed File")
                 .withDescription("The original data of the detached signature " + file.getName());
         FileChooser.chooseFile(descriptor, project, file.getParent(), chosen -> {
