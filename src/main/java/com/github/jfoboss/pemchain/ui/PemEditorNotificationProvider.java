@@ -19,7 +19,7 @@ public final class PemEditorNotificationProvider implements EditorNotificationPr
             @NotNull Project project,
             @NotNull VirtualFile file
     ) {
-        if (!PemFiles.hasPemContent(file)) {
+        if (!PemFiles.isSupported(file)) {
             return null;
         }
         return fileEditor -> {
@@ -29,7 +29,7 @@ public final class PemEditorNotificationProvider implements EditorNotificationPr
             EditorNotificationPanel panel = new EditorNotificationPanel(
                     fileEditor, EditorNotificationPanel.Status.Info
             );
-            panel.setText("PEM certificates or private keys detected");
+            panel.setText("Certificates, keys or signatures detected");
             panel.createActionLabel("Open PEM Chain Explorer", () -> OpenPemExplorerAction.open(project, file));
             return panel;
         };

@@ -1,25 +1,24 @@
 package com.github.jfoboss.pemchain.ui;
 
+import com.github.jfoboss.pemchain.model.CryptoDocumentLoader;
 import com.intellij.openapi.vfs.VfsUtilCore;
 import com.intellij.openapi.vfs.VirtualFile;
-import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import java.util.Set;
 
 final class PemFiles {
-    static final long MAX_FILE_SIZE = 8L * 1024L * 1024L;
+    static final long MAX_FILE_SIZE = 32L * 1024L * 1024L;
+    /** Upper bound for the original data of a detached signature, read into memory to verify it. */
+    static final long MAX_DATA_FILE_SIZE = 256L * 1024L * 1024L;
 
-    private static final Set<String> EXTENSIONS = Set.of("pem", "crt", "cer", "cert", "key");
-    private static final String[] PEM_HEADERS = {
-            "-----BEGIN CERTIFICATE-----",
-            "-----BEGIN PRIVATE KEY-----",
-            "-----BEGIN RSA PRIVATE KEY-----",
-            "-----BEGIN EC PRIVATE KEY-----",
-            "-----BEGIN DSA PRIVATE KEY-----",
-            "-----BEGIN ENCRYPTED PRIVATE KEY-----"
-    };
+    /** Text (PEM) extensions; .cer/.crt may also hold DER, which is detected by content. */
+    static final Set<String> TEXT_EXTENSIONS = Set.of("pem", "crt", "cer", "cert", "key");
+    /** Binary containers: PKCS#12, Java key stores and CMS / PKCS#7 (signatures, bundles, encrypted). */
+    static final Set<String> BINARY_EXTENSIONS = Set.of(
+            "pfx", "p12", "jks", "jceks", "keystore", "truststore",
+            "p7b", "p7c", "p7s", "p7m", "sig", "sgn", "cms");
 
     private PemFiles() {
     }
@@ -28,24 +27,39 @@ final class PemFiles {
         if (file == null || !file.isValid() || file.isDirectory() || file.getLength() > MAX_FILE_SIZE) {
             return false;
         }
-        String extension = file.getExtension();
-        return extension != null && EXTENSIONS.contains(extension.toLowerCase());
+        String extension = extension(file);
+        return extension != null && (TEXT_EXTENSIONS.contains(extension) || BINARY_EXTENSIONS.contains(extension));
     }
 
-    static boolean hasPemContent(@Nullable VirtualFile file) {
+    static boolean isTextExtension(@Nullable VirtualFile file) {
+        String extension = file == null ? null : extension(file);
+        return extension != null && TEXT_EXTENSIONS.contains(extension);
+    }
+
+    /**
+     * True when the file has a supported extension and its content is recognized: PEM objects, a DER
+     * certificate, PKCS#12, JKS/JCEKS or CMS. Unrelated files with the same extension (for example an
+     * OpenPGP .sig) are not claimed.
+     */
+    static boolean isSupported(@Nullable VirtualFile file) {
         if (!hasSupportedExtension(file)) {
             return false;
         }
         try {
-            String text = new String(VfsUtilCore.loadBytes(file), StandardCharsets.UTF_8);
-            for (String header : PEM_HEADERS) {
-                if (text.contains(header)) {
-                    return true;
-                }
-            }
+            return CryptoDocumentLoader.detect(VfsUtilCore.loadBytes(file)) != CryptoDocumentLoader.Format.UNKNOWN;
         } catch (Exception ignored) {
             // An unreadable file must not break action updates or editor opening.
+            return false;
         }
-        return false;
+    }
+
+    /** Kept for compatibility: recognized content, PEM or binary. */
+    static boolean hasPemContent(@Nullable VirtualFile file) {
+        return isSupported(file);
+    }
+
+    private static @Nullable String extension(VirtualFile file) {
+        String extension = file.getExtension();
+        return extension == null ? null : extension.toLowerCase(Locale.ROOT);
     }
 }

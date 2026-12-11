@@ -6,7 +6,10 @@
     <idea-version since-build="261"/>
 
     <description><![CDATA[
-        Inspect PEM certificates and private keys without leaving IntelliJ IDEA.
+        Inspect PEM certificates and private keys, PKCS#12 (PFX), Java KeyStore (JKS/JCEKS) files and
+        CMS/PKCS#7 signatures (p7s, sig, p7m, CAdES) and certificate bundles (p7b) without leaving IntelliJ IDEA.
+        Signatures are verified, including detached ones against the signed file, with CAdES level and
+        time-stamp details; PKCS#12 and key store passwords are kept in memory only.
         Builds certificate chains from bundles, verifies issuer signatures (including GOST R 34.10-2001/2012),
         checks validity periods, and shows X.509 fields, extensions, fingerprints and ASN.1 structure.
         A dedicated DNS names tab lists SAN domain identities and explains wildcard coverage and legacy Common Name fallback.
@@ -21,6 +24,10 @@
                   implementationClass="com.github.jfoboss.pemchain.ui.PemFileType"
                   fieldName="INSTANCE"
                   extensions="pem;crt;cer;cert;key"/>
+        <fileType name="Certificate Container"
+                  implementationClass="com.github.jfoboss.pemchain.ui.CryptoContainerFileType"
+                  fieldName="INSTANCE"
+                  extensions="pfx;p12;jks;jceks;keystore;truststore;p7b;p7c;p7s;p7m;sig;sgn;cms"/>
         <fileEditorProvider implementation="com.github.jfoboss.pemchain.ui.PemFileEditorProvider"/>
         <editorNotificationProvider implementation="com.github.jfoboss.pemchain.ui.PemEditorNotificationProvider"/>
     </extensions>
@@ -29,7 +36,7 @@
         <action id="PemChainExplorer.Open"
                 class="com.github.jfoboss.pemchain.ui.OpenPemExplorerAction"
                 text="Open in PEM Chain Explorer"
-                description="Inspect PEM certificates, private keys, and certificate chains">
+                description="Inspect certificates, keys, key stores, CMS signatures and certificate chains">
             <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
             <add-to-group group-id="EditorPopupMenu" anchor="last"/>
             <add-to-group group-id="EditorTabPopupMenu" anchor="last"/>

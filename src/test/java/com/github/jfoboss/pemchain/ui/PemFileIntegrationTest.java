@@ -5,6 +5,7 @@ import com.github.jfoboss.pemchain.model.TrustStoreService;
 import com.intellij.openapi.actionSystem.AnActionEvent;
 import com.intellij.openapi.actionSystem.CommonDataKeys;
 import com.intellij.openapi.actionSystem.DataContext;
+import com.intellij.openapi.application.WriteAction;
 import com.intellij.openapi.fileEditor.FileEditor;
 import com.intellij.openapi.fileEditor.FileEditorProvider;
 import com.intellij.openapi.fileEditor.ex.FileEditorProviderManager;
@@ -18,6 +19,8 @@ import com.intellij.testFramework.fixtures.BasePlatformTestCase;
 import javax.swing.JTabbedPane;
 import java.awt.Component;
 import java.awt.Container;
+import java.io.ByteArrayOutputStream;
+import java.security.KeyStore;
 import java.util.List;
 
 public final class PemFileIntegrationTest extends BasePlatformTestCase {
@@ -92,6 +95,38 @@ public final class PemFileIntegrationTest extends BasePlatformTestCase {
             }
         }
         return null;
+    }
+
+    public void testCertificateContainersAreRegisteredAndRecognizedByContent() throws Exception {
+        for (String extension : List.of("pfx", "p12", "jks", "p7s", "sig", "p7m", "p7b")) {
+            assertSame(extension, CryptoContainerFileType.INSTANCE,
+                    FileTypeManager.getInstance().getFileTypeByExtension(extension));
+        }
+
+        KeyStore store = KeyStore.getInstance("JKS");
+        store.load(null, null);
+        ByteArrayOutputStream jksBytes = new ByteArrayOutputStream();
+        store.store(jksBytes, "changeit".toCharArray());
+        VirtualFile jks = binaryFile("truststore.jks", jksBytes.toByteArray());
+        VirtualFile openPgpSignature = binaryFile("release.tar.gz.sig",
+                new byte[]{(byte) 0x89, 0x01, 0x33, 0x04, 0x00, 0x01, 0x08, 0x00, 0x1d, 0x16, 0x21});
+
+        PemFileEditorProvider provider = new PemFileEditorProvider();
+        assertTrue(provider.accept(getProject(), jks));
+        assertFalse(provider.accept(getProject(), openPgpSignature));
+
+        FileEditor editor = provider.createEditor(getProject(), jks);
+        try {
+            assertEquals("Certificates", editor.getName());
+        } finally {
+            provider.disposeEditor(editor);
+        }
+    }
+
+    private VirtualFile binaryFile(String name, byte[] content) throws Exception {
+        VirtualFile file = myFixture.getTempDirFixture().createFile(name);
+        WriteAction.runAndWait(() -> file.setBinaryContent(content));
+        return file;
     }
 
     public void testNonPemTextIsNotClaimedByEditorProvider() {

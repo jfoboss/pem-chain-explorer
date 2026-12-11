@@ -36,10 +36,10 @@ public final class OpenPemExplorerAction extends DumbAwareAction {
     }
 
     static void open(@NotNull Project project, @NotNull VirtualFile file) {
-        if (!PemFiles.hasPemContent(file)) {
+        if (!PemFiles.isSupported(file)) {
             Messages.showErrorDialog(
                     project,
-                    "No supported PEM certificate or private key was found in " + file.getName() + ".",
+                    "No supported certificates, keys, key store or CMS signature were found in " + file.getName() + ".",
                     "PEM Chain Explorer"
             );
             return;

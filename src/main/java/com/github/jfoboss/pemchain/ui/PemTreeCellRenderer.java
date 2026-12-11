@@ -3,6 +3,8 @@ package com.github.jfoboss.pemchain.ui;
 import com.github.jfoboss.pemchain.model.AnalyzedCertificate;
 import com.github.jfoboss.pemchain.model.CertificateInfo;
 import com.github.jfoboss.pemchain.model.ChainAnalysis;
+import com.github.jfoboss.pemchain.model.InfoItem;
+import com.github.jfoboss.pemchain.model.PemDocument;
 import com.github.jfoboss.pemchain.model.TrustValidationReport;
 import com.github.jfoboss.pemchain.model.TrustValidationResult;
 import com.intellij.icons.AllIcons;
@@ -22,11 +24,13 @@ final class PemTreeCellRenderer extends ColoredTreeCellRenderer {
             SimpleTextAttributes.STYLE_PLAIN, new JBColor(new Color(0x9A6700), new Color(0xD9A43B)));
 
     private final ChainAnalysis analysis;
+    private final PemDocument document;
     private final Instant now;
     private final TrustValidationReport trustReport;
 
-    PemTreeCellRenderer(ChainAnalysis analysis, Instant now, TrustValidationReport trustReport) {
+    PemTreeCellRenderer(ChainAnalysis analysis, PemDocument document, Instant now, TrustValidationReport trustReport) {
         this.analysis = analysis;
+        this.document = document;
         this.now = now;
         this.trustReport = trustReport;
     }
@@ -52,6 +56,7 @@ final class PemTreeCellRenderer extends ColoredTreeCellRenderer {
                 append("Private key");
                 append("  " + node.getKeyEntry().describe(), SimpleTextAttributes.GRAYED_ATTRIBUTES);
             }
+            case ITEM -> renderItem(node.getItem());
             case ISSUE -> {
                 setIcon(AllIcons.General.Error);
                 append(node.getText(), SimpleTextAttributes.ERROR_ATTRIBUTES);
@@ -67,10 +72,33 @@ final class PemTreeCellRenderer extends ColoredTreeCellRenderer {
         }
     }
 
+    private void renderItem(InfoItem item) {
+        setIcon(switch (item.status()) {
+            case OK -> item.kind() == InfoItem.Kind.CONTAINER ? AllIcons.Nodes.Folder : AllIcons.General.InspectionsOK;
+            case WARNING -> AllIcons.General.Warning;
+            case ERROR -> AllIcons.General.Error;
+            case NEUTRAL -> item.kind() == InfoItem.Kind.CONTAINER ? AllIcons.Nodes.Folder : AllIcons.General.Information;
+        });
+        append(item.title(), item.kind() == InfoItem.Kind.CONTAINER
+                ? SimpleTextAttributes.REGULAR_BOLD_ATTRIBUTES : SimpleTextAttributes.REGULAR_ATTRIBUTES);
+        if (item.subtitle() != null && !item.subtitle().isEmpty()) {
+            append("  " + item.subtitle(), switch (item.status()) {
+                case OK -> VALID;
+                case WARNING -> WARNING;
+                case ERROR -> SimpleTextAttributes.ERROR_ATTRIBUTES;
+                case NEUTRAL -> SimpleTextAttributes.GRAYED_ATTRIBUTES;
+            });
+        }
+    }
+
     private void renderCertificate(int index) {
         AnalyzedCertificate entry = analysis.getCertificates().get(index);
         setIcon(AllIcons.Nodes.Class);
         append(CertificateInfo.displayName(entry.getCertificate()));
+        String source = index < document.getCertificates().size() ? document.getCertificates().get(index).getSource() : null;
+        if (source != null && !source.equals("CMS certificate set") && !source.equals("PKCS#12 certificate bag")) {
+            append("  [" + source + "]", SimpleTextAttributes.GRAYED_ATTRIBUTES);
+        }
         CertificateInfo.TemporalStatus temporal = CertificateInfo.temporalStatus(entry.getCertificate(), now);
         SimpleTextAttributes validityAttributes = switch (temporal) {
             case VALID -> VALID;
