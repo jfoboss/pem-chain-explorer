@@ -6,9 +6,11 @@ import java.security.InvalidKeyException;
 import java.security.SignatureException;
 import java.security.cert.X509Certificate;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 
 public final class ChainAnalysis {
     private final List<AnalyzedCertificate> certificates;
@@ -149,6 +151,28 @@ public final class ChainAnalysis {
             cursor = cursor.getParentIndex() >= 0 ? certificates.get(cursor.getParentIndex()) : null;
         }
         return chain;
+    }
+
+    /**
+     * The certificate to show first among {@code candidates}: the first end-entity (non-CA)
+     * certificate in file order, otherwise the first candidate in file order, or -1.
+     * End-entity certificates carry the DNS names, e-mail addresses and signer identities users look
+     * for, while the top of a chain tree is usually a CA.
+     */
+    public int preferredCertificate(Collection<Integer> candidates) {
+        int fallback = -1;
+        for (int index : new TreeSet<>(candidates)) {
+            if (index < 0 || index >= certificates.size()) {
+                continue;
+            }
+            if (fallback < 0) {
+                fallback = index;
+            }
+            if (certificates.get(index).getCertificate().getBasicConstraints() < 0) {
+                return index;
+            }
+        }
+        return fallback;
     }
 
     public boolean isChainComplete(AnalyzedCertificate certificate) {

@@ -1,9 +1,9 @@
 package com.github.jfoboss.pemchain.model;
 
+import org.bouncycastle.asn1.cms.ContentInfo;
 import org.bouncycastle.asn1.pkcs.PrivateKeyInfo;
 import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo;
 import org.bouncycastle.cert.X509CertificateHolder;
-import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
 import org.bouncycastle.openssl.PEMEncryptedKeyPair;
 import org.bouncycastle.openssl.PEMKeyPair;
 import org.bouncycastle.openssl.PEMParser;
@@ -18,57 +18,60 @@ import java.security.PublicKey;
 import java.security.interfaces.DSAKey;
 import java.security.interfaces.ECKey;
 import java.security.interfaces.RSAKey;
-import java.util.ArrayList;
-import java.util.List;
 
 public final class PemDocumentParser {
 
     public PemDocument parse(String text) throws IOException {
-        List<CertificateEntry> certificates = new ArrayList<>();
-        List<KeyEntry> keys = new ArrayList<>();
-        List<String> warnings = new ArrayList<>();
+        return parse(text, LoadOptions.NONE);
+    }
 
+    public PemDocument parse(String text, LoadOptions options) throws IOException {
+        DocumentBuilder builder = new DocumentBuilder("PEM");
+        parseInto(text, builder, options);
+        return builder.build();
+    }
+
+    void parseInto(String text, DocumentBuilder builder, LoadOptions options) throws IOException {
         try (PEMParser parser = new PEMParser(new StringReader(text))) {
             Object object;
             while ((object = parser.readObject()) != null) {
                 if (object instanceof X509CertificateHolder holder) {
-                    try {
-                        certificates.add(new CertificateEntry(
-                                certificates.size(),
-                                new JcaX509CertificateConverter()
-                                        .setProvider(CryptoProviders.bouncyCastle())
-                                        .getCertificate(holder)
-                        ));
-                    } catch (java.security.cert.CertificateException exception) {
-                        throw new IOException("Unable to decode X.509 certificate", exception);
-                    }
+                    builder.addCertificate(DocumentBuilder.toCertificate(holder), null);
                 } else if (object instanceof PrivateKeyInfo privateKeyInfo) {
-                    keys.add(inspectPrivateKey(keys.size(), "PKCS#8", privateKeyInfo, warnings));
+                    builder.addKey(inspectPrivateKey(builder.nextKeyIndex(), "PKCS#8", privateKeyInfo, builder));
                 } else if (object instanceof PEMKeyPair pair) {
-                    keys.add(inspectPrivateKey(keys.size(), "Traditional OpenSSL", pair.getPrivateKeyInfo(), warnings));
+                    builder.addKey(inspectPrivateKey(builder.nextKeyIndex(), "Traditional OpenSSL",
+                            pair.getPrivateKeyInfo(), builder));
                 } else if (object instanceof PKCS8EncryptedPrivateKeyInfo) {
-                    keys.add(new KeyEntry(keys.size(), "PKCS#8", "Encrypted", -1, true));
+                    builder.addKey(new KeyEntry(builder.nextKeyIndex(), "PKCS#8", "Encrypted", -1, true));
                 } else if (object instanceof PEMEncryptedKeyPair) {
-                    keys.add(new KeyEntry(keys.size(), "Traditional OpenSSL", "Encrypted", -1, true));
+                    builder.addKey(new KeyEntry(builder.nextKeyIndex(), "Traditional OpenSSL", "Encrypted", -1, true));
+                } else if (object instanceof ContentInfo contentInfo) {
+                    new CmsReader().read(contentInfo, builder, options);
                 } else {
-                    warnings.add("Unsupported PEM object ignored: " + object.getClass().getSimpleName());
+                    builder.warn("Unsupported PEM object ignored: " + object.getClass().getSimpleName());
                 }
             }
         } catch (IOException exception) {
-            if (certificates.isEmpty() && keys.isEmpty()) {
+            if (builder.isEmpty()) {
                 throw exception;
             }
-            warnings.add("PEM parsing stopped: " + usefulMessage(exception));
+            builder.warn("PEM parsing stopped: " + usefulMessage(exception));
         }
-        return new PemDocument(certificates, keys, warnings);
     }
 
     private static KeyEntry inspectPrivateKey(
             int index,
             String format,
             PrivateKeyInfo privateKeyInfo,
-            List<String> warnings
+            DocumentBuilder builder
     ) {
+        KeyDescription description = describePrivateKey(privateKeyInfo, builder);
+        return new KeyEntry(index, format, description.algorithm(), description.keySize(), false);
+    }
+
+    /** Algorithm and size of a decrypted private key; never exposes the key material. */
+    static KeyDescription describePrivateKey(PrivateKeyInfo privateKeyInfo, DocumentBuilder builder) {
         String oid = privateKeyInfo.getPrivateKeyAlgorithm().getAlgorithm().getId();
         String algorithm = algorithmName(oid);
         int keySize = -1;
@@ -81,9 +84,12 @@ public final class PemDocumentParser {
             }
             keySize = keySize(privateKey);
         } catch (Exception exception) {
-            warnings.add("A private key was recognized, but its parameters could not be decoded (algorithm " + oid + ").");
+            builder.warn("A private key was recognized, but its parameters could not be decoded (algorithm " + oid + ").");
         }
-        return new KeyEntry(index, format, algorithm, keySize, false);
+        return new KeyDescription(algorithm, keySize);
+    }
+
+    record KeyDescription(String algorithm, int keySize) {
     }
 
     static int keySize(Object key) {
@@ -123,6 +129,11 @@ public final class PemDocumentParser {
         }
     }
 
+    static String usefulMessage(Throwable exception) {
+        String message = exception.getMessage();
+        return message == null || message.isBlank() ? exception.getClass().getSimpleName() : message;
+    }
+
     static String algorithmName(String oid) {
         return switch (oid) {
             case "1.2.840.113549.1.1.1" -> "RSA";
@@ -138,8 +149,4 @@ public final class PemDocumentParser {
         };
     }
 
-    private static String usefulMessage(Exception exception) {
-        String message = exception.getMessage();
-        return message == null || message.isBlank() ? exception.getClass().getSimpleName() : message;
-    }
 }

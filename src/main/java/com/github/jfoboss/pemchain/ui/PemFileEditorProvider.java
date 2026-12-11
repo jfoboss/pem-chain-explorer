@@ -13,7 +13,7 @@ public final class PemFileEditorProvider implements FileEditorProvider, DumbAwar
 
     @Override
     public boolean accept(@NotNull Project project, @NotNull VirtualFile file) {
-        return PemFiles.hasPemContent(file);
+        return PemFiles.isSupported(file);
     }
 
     @Override
