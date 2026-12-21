@@ -155,6 +155,12 @@ public final class TrustValidationTest {
         assertTrusted(report, 0, "gost-trust.example.test → Synthetic Trust GOST Root");
     }
 
+    /** Регресс: при javax.net.ssl.trustStoreType=JKS хранилище не открывалось, в Bouncy Castle нет JKS. */
+    @Test
+    public void opensKeyStoreTypeMissingFromBouncyCastle() throws Exception {
+        assertEquals("JKS", TrustStoreService.keyStoreInstance("JKS").getType());
+    }
+
     @Test
     public void loadsIdeRuntimeCacertsByDefault() throws Exception {
         TrustStoreService.Store store = TrustStoreService.loadIdeRuntime();
