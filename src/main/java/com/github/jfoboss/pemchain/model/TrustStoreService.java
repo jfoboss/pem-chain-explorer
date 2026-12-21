@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
+import java.security.KeyStoreException;
 import java.security.cert.TrustAnchor;
 import java.security.cert.X509Certificate;
 import java.util.ArrayList;
@@ -157,7 +158,7 @@ public final class TrustStoreService {
         IOException lastIoFailure = null;
         for (String type : types) {
             try {
-                KeyStore keyStore = KeyStore.getInstance(type, CryptoProviders.bouncyCastle());
+                KeyStore keyStore = keyStoreInstance(type);
                 try (var input = Files.newInputStream(normalized)) {
                     keyStore.load(input, password);
                 } catch (IOException exception) {
@@ -168,7 +169,7 @@ public final class TrustStoreService {
                             || !exception.getMessage().contains("does not require one")) {
                         throw exception;
                     }
-                    keyStore = KeyStore.getInstance(type, CryptoProviders.bouncyCastle());
+                    keyStore = keyStoreInstance(type);
                     try (var input = Files.newInputStream(normalized)) {
                         keyStore.load(input, null);
                     }
@@ -188,6 +189,18 @@ public final class TrustStoreService {
             failure.initCause(lastSecurityFailure);
         }
         throw failure;
+    }
+
+    /**
+     * Bouncy Castle has no JKS implementation, so a configured {@code javax.net.ssl.trustStoreType=JKS}
+     * (as on Debian/Ubuntu cacerts) must fall back to the JDK provider.
+     */
+    static KeyStore keyStoreInstance(String type) throws KeyStoreException {
+        try {
+            return KeyStore.getInstance(type, CryptoProviders.bouncyCastle());
+        } catch (KeyStoreException exception) {
+            return KeyStore.getInstance(type);
+        }
     }
 
     private static boolean isPem(Path path) throws IOException {
